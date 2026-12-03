@@ -144,7 +144,7 @@ config/     regions.yaml（样本框）、concepts.yaml（概念词典）、port
 data/       manifest.csv（唯一事实来源）、processed/（指标表）、probe/（探测结果）
 src/gra/    fetch / parse / attention
 scripts/    probe / build_manifest / verify_corpus / translation / copyrate / figures
-docs/       report.md（完整分析）、defense.md、figs/
+docs/       report.md（完整分析）、process.md（过程说明）、figs/
 ```
 
 ## 数据合规
