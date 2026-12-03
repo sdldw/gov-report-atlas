@@ -143,7 +143,7 @@ python scripts/figures.py          # 四张图
 config/     regions.yaml（样本框）、concepts.yaml（概念词典）、portals_seed.yaml
 data/       manifest.csv（唯一事实来源）、processed/（指标表）、probe/（探测结果）
 src/gra/    fetch / parse / attention
-scripts/    probe / build_manifest / verify_corpus / translation / copyrate / figures
+scripts/    探测、核验与分析脚本（每个文件头部有用法说明）
 docs/       report.md（完整分析）、process.md（过程说明）、qc.md（质检记录）、figs/
 ```
 
