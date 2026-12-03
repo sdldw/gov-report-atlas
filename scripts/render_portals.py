@@ -27,6 +27,7 @@ SEED = ROOT / "config" / "portals_seed.yaml"
 PROBE = ROOT / "data" / "probe" / "portals.csv"
 OUT = ROOT / "data" / "probe" / "rendered.csv"
 DUMP_DIR = ROOT / "data" / "probe" / "dump"
+LINK_OUT = ROOT / "data" / "probe" / "rendered_links_live.csv"
 
 COLUMNS = ["code", "name", "home", "archive", "n_links", "n_years", "years", "error"]
 MAX_DEPTH = 2
@@ -178,6 +179,7 @@ def main() -> None:
         ap.error("give --codes or --all")
 
     rows = []
+    link_rows: list[dict] = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         context = browser.new_context(
@@ -202,6 +204,11 @@ def main() -> None:
                     archive=archive,
                 )
                 record["error"] = f"pages={pages}" if pages else ""
+                # keep the resolved links: rebuilding them from filenames later
+                # loses the post-redirect base and produces 404s
+                for year, url in sorted(years.items()):
+                    link_rows.append({"code": item["code"], "name": item["name"],
+                                      "year": year, "url": url})
             except Exception as exc:  # noqa: BLE001
                 record["error"] = f"{type(exc).__name__}: {exc}"[:100]
             rows.append(record)
@@ -210,6 +217,13 @@ def main() -> None:
             time.sleep(args.rate)
 
         browser.close()
+
+    LINK_OUT.parent.mkdir(parents=True, exist_ok=True)
+    with open(LINK_OUT, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["code", "name", "year", "url"])
+        writer.writeheader()
+        writer.writerows(link_rows)
+    print(f"wrote {LINK_OUT} ({len(link_rows)} links)")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "w", newline="", encoding="utf-8") as fh:
