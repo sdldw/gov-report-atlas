@@ -15,10 +15,10 @@ years:
 
 scope:
   level: province            # 仅省级行政区
-  provinces: 18              # 实际取得数据的省份
-  documents: 150             # 政府工作报告份数
+  provinces: 20              # 实际取得数据的省份
+  documents: 174             # 政府工作报告份数
   central_reports: 3         # 2024—2026 国务院政府工作报告，用于第 5 节复制率对照
-  balanced_panel: "8 省 × 12 年 = 96 份"   # 趋势分析所用子样本
+  balanced_panel: "10 省 × 12 年 = 120 份"   # 趋势分析所用子样本
 
 excluded:
   - "17 个省级门户：报告栏目动态渲染，文章路径多已失效"

@@ -112,13 +112,14 @@ def fetch_years(session, url: str, timeout: int) -> dict[int, str]:
     return found
 
 
-def merge_rendered(manifest_path: Path, rendered: Path, only_new: bool = False) -> None:
+def merge_rendered(manifest_path: Path, rendered: Path, only_new: bool = False,
+                   add_missing: bool = False) -> None:
     """Merge links captured from rendered pages into the manifest.
 
-    The rendered links come from pages the static fetcher cannot read, so they
-    are authoritative for those provinces. With ``only_new`` we instead keep the
-    existing rows untouched and add merely the provinces not yet present — the
-    conservative option when the existing corpus is already validated.
+    Modes:
+      * default      — rendered wins for every province it covers
+      * only_new     — add only provinces not present yet
+      * add_missing  — keep everything, add only (province, year) pairs absent
     """
     with open(rendered, encoding="utf-8") as fh:
         links = [r for r in csv.DictReader(fh)
@@ -130,8 +131,12 @@ def merge_rendered(manifest_path: Path, rendered: Path, only_new: bool = False) 
         with open(manifest_path, encoding="utf-8") as fh:
             existing = list(csv.DictReader(fh))
     have = {r["code"] for r in existing}
+    have_ids = {r["doc_id"] for r in existing}
 
-    if only_new:
+    if add_missing:
+        links = [r for r in links if f"{r['code']}_{r['year']}" not in have_ids]
+        kept = existing
+    elif only_new:
         links = [r for r in links if r["code"] not in have]
         kept = existing
     else:
@@ -169,10 +174,13 @@ def main() -> None:
                     help="offline: merge links captured from rendered pages")
     ap.add_argument("--only-new", action="store_true",
                     help="with --rendered, add only provinces not already present")
+    ap.add_argument("--add-missing", action="store_true",
+                    help="with --rendered, add only absent province-year pairs")
     args = ap.parse_args()
 
     if args.rendered:
-        merge_rendered(args.out, args.rendered, only_new=args.only_new)
+        merge_rendered(args.out, args.rendered, only_new=args.only_new,
+                       add_missing=args.add_missing)
         return
 
     with open(args.probe, encoding="utf-8") as fh:
