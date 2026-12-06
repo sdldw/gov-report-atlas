@@ -17,10 +17,24 @@ OUT = ROOT / "data" / "interim" / "text"
 LOGS = ROOT / "logs"
 
 CHARSET_RE = re.compile(rb'charset\s*=\s*["\']?\s*([\w-]+)', re.IGNORECASE)
-CHROME = ("script", "style", "nav", "header", "footer", "noscript", "form", "iframe")
+CHROME = ("script", "style", "nav", "header", "footer", "noscript", "iframe")
 MIN_BLOCK = 20
+PAGE_BREAK = b"<!-- GRA_PAGE_BREAK -->"
+TRAD_MARKERS = ("質", "產", "區", "國", "報", "發", "經", "實")
 
 LOG = logging.getLogger(__name__)
+
+
+def normalize_script(text: str) -> str:
+    """Convert Traditional Chinese to Simplified if the text is predominantly Traditional."""
+    if sum(text.count(ch) for ch in TRAD_MARKERS) < 20:
+        return text
+    try:
+        import zhconv
+
+        return zhconv.convert(text, "zh-cn")
+    except ImportError:
+        return text
 
 
 def decode(raw: bytes) -> str:
@@ -38,15 +52,42 @@ def decode(raw: bytes) -> str:
     return raw.decode("utf-8", "ignore")
 
 
-def html_to_text(raw: bytes) -> str:
-    from lxml import html as LH
-
-    doc = LH.fromstring(decode(raw))
+def _strip_chrome(doc) -> None:
     for tag in CHROME:
         for node in doc.xpath(f"//{tag}"):
             parent = node.getparent()
             if parent is not None:
                 parent.remove(node)
+    # Some portals (e.g. ce.cn) wrap the entire article inside <form id="formarticle">.
+    # Only drop <form> elements that are genuine UI forms rather than article containers.
+    for node in doc.xpath("//form"):
+        if node.xpath(".//div[@class='TRS_Editor' or @id='articleText' or @id='zoom']"):
+            continue
+        p_chars = sum(len("".join(p.itertext()).strip()) for p in node.xpath(".//p"))
+        if p_chars >= 300:
+            continue
+        parent = node.getparent()
+        if parent is not None:
+            parent.remove(node)
+
+
+def html_to_text(raw: bytes) -> str:
+    from lxml import html as LH
+
+    if PAGE_BREAK in raw:
+        chunks = [c for c in raw.split(PAGE_BREAK) if c.strip()]
+        seen_lines: set[str] = set()
+        out_lines: list[str] = []
+        for chunk in chunks:
+            for line in html_to_text(chunk).splitlines():
+                stripped = line.strip()
+                if stripped and stripped not in seen_lines:
+                    seen_lines.add(stripped)
+                    out_lines.append(stripped)
+        return "\n".join(out_lines)
+
+    doc = LH.fromstring(decode(raw))
+    _strip_chrome(doc)
 
     paras: list[str] = []
     seen: set[str] = set()
@@ -82,6 +123,7 @@ def parse_one(path: Path) -> dict:
     else:
         text = html_to_text(path.read_bytes())
         meta = {"source_type": "html"}
+    text = normalize_script(text)
     return {"doc_id": path.stem, "text": text, "n_chars": len(text), **meta}
 
 

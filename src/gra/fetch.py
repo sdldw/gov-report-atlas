@@ -10,8 +10,10 @@ import csv
 import hashlib
 import logging
 import random
+import re
 import time
 from pathlib import Path
+from urllib.parse import urljoin
 
 import requests
 
@@ -24,6 +26,8 @@ COLUMNS = [
     "doc_id", "code", "name", "level", "year", "kind",
     "url", "path", "sha256", "bytes", "status", "http_code", "fetched_at",
 ]
+PAGE_HTML_RE = re.compile(r'createPageHTML\(\s*(\d+)\s*,\s*0\s*,\s*["\']([^"\']+)["\']\s*,\s*["\']([^"\']+)["\']\s*\)')
+PAGE_BREAK = b"\n<!-- GRA_PAGE_BREAK -->\n"
 
 LOG = logging.getLogger(__name__)
 
@@ -70,20 +74,100 @@ def guess_ext(url: str, content_type: str) -> str:
     return ".bin"
 
 
+def _fetch_paginated_html(session: requests.Session, first_url: str, first_bytes: bytes) -> bytes:
+    """Follow TRS createPageHTML(N, 0, name, ext) pagination when present."""
+    match = PAGE_HTML_RE.search(first_bytes.decode("utf-8", "ignore"))
+    if not match:
+        return first_bytes
+    count = int(match.group(1))
+    if not (1 < count <= 20):
+        return first_bytes
+    stem, ext = match.group(2), match.group(3)
+    chunks = [first_bytes]
+    for idx in range(1, count):
+        next_url = urljoin(first_url, f"{stem}_{idx}.{ext}")
+        try:
+            resp = session.get(next_url, timeout=60)
+            if resp.status_code == 200 and len(resp.content) > 512:
+                chunks.append(resp.content)
+        except Exception as exc:  # noqa: BLE001
+            LOG.warning("pagination fetch failed (%s): %s", next_url, exc)
+            break
+    return PAGE_BREAK.join(chunks)
+
+
+def _download_ranged(session: requests.Session, url: str, total: int, tmp: Path,
+                     chunk_size: int = 512 * 1024) -> bool:
+    """Download a large binary file in byte-range chunks with per-chunk retries."""
+    with open(tmp, "wb") as fh:
+        offset = 0
+        while offset < total:
+            end = min(offset + chunk_size - 1, total - 1)
+            ok = False
+            for attempt in range(1, 5):
+                try:
+                    resp = session.get(
+                        url,
+                        headers={"Range": f"bytes={offset}-{end}"},
+                        timeout=30,
+                    )
+                    if resp.status_code in (200, 206):
+                        data = resp.content
+                        if resp.status_code == 200 and len(data) == total:
+                            fh.seek(0)
+                            fh.write(data)
+                            return True
+                        fh.write(data[: end - offset + 1])
+                        ok = True
+                        break
+                except Exception as exc:  # noqa: BLE001
+                    LOG.warning("range %d-%d attempt %d failed: %s", offset, end, attempt, exc)
+                    time.sleep(attempt)
+            if not ok:
+                return False
+            offset = end + 1
+    return True
+
+
 def download(session: requests.Session, url: str, dest_stem: Path,
              retries: int = 3) -> tuple[bool, int, Path | None]:
     last_code = 0
     for attempt in range(1, retries + 1):
         try:
-            resp = session.get(url, timeout=60, stream=True)
+            head = None
+            if url.lower().endswith(".pdf"):
+                try:
+                    head = session.head(url, timeout=15, allow_redirects=True)
+                except Exception:  # noqa: BLE001
+                    head = None
+            if (
+                head is not None
+                and head.status_code == 200
+                and head.headers.get("Accept-Ranges", "").lower() == "bytes"
+                and int(head.headers.get("Content-Length") or 0) > 2_000_000
+            ):
+                total = int(head.headers["Content-Length"])
+                dest = dest_stem.with_suffix(".pdf")
+                tmp = dest.with_suffix(".pdf.part")
+                if _download_ranged(session, head.url, total, tmp):
+                    tmp.replace(dest)
+                    return True, 200, dest
+                raise RuntimeError("chunked PDF download incomplete")
+
+            resp = session.get(url, timeout=120, stream=True)
             last_code = resp.status_code
             resp.raise_for_status()
-            dest = dest_stem.with_suffix(
-                guess_ext(url, resp.headers.get("Content-Type", ""))
-            )
+            ext = guess_ext(url, resp.headers.get("Content-Type", ""))
+            dest = dest_stem.with_suffix(ext)
             tmp = dest.with_suffix(dest.suffix + ".part")
-            with open(tmp, "wb") as fh:
-                fh.writelines(resp.iter_content(1 << 16))
+            if ext == ".html":
+                content = _fetch_paginated_html(session, resp.url, resp.content)
+                tmp.write_bytes(content)
+            else:
+                with open(tmp, "wb") as fh:
+                    for chunk in resp.iter_content(1 << 16):
+                        if chunk:
+                            fh.write(chunk)
             tmp.replace(dest)
             return True, last_code, dest
         except Exception as exc:  # noqa: BLE001
@@ -97,9 +181,13 @@ def run(rate: float = 1.5, limit: int = 0, retries: int = 3) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     rows = read_manifest()
     session = requests.Session()
-    session.headers["User-Agent"] = (
-        "gov-report-atlas/0.1 (academic course project; contact via repository)"
-    )
+    session.headers.update({
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "zh-CN,zh;q=0.9",
+    })
 
     todo = [r for r in rows if not (r.get("status") == "ok" and r.get("sha256"))]
     if limit:
