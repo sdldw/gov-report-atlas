@@ -129,7 +129,7 @@ def fig3() -> None:
     ax.bar(years, coverage, color="#9ecae1", width=0.6,
            label="提及该概念的省份报告占比")
     ax.set_ylim(0, 1.12)
-    ax.set_xlim(2020.5, 2026.5)
+    ax.set_xlim(years[0] - 0.5, years[-1] + 0.5)
     ax.set_ylabel("覆盖率")
     ax.set_xlabel("年份")
 

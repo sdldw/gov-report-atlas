@@ -10,210 +10,162 @@
 分析「新质生产力」这一政策概念如何扩散到地方政府工作报告，以及进去之后发生了什么。
 
 - 语料：各省级政府门户**公开发布**的政府工作报告
-- 方法：句级共现、汉字分母、平衡面板、与中央报告逐句比对
-- 结论（基于旧语料）：地方说法趋同、做法分化
+- 方法：句级共现、汉字分母、完全平衡面板、与中央报告逐句比对
+- 结论：**说法被借用，但没有继续趋同；抓手在分化，而且越铺越深**
 
 仓库：https://github.com/sdldw/gov-report-atlas
 
 ---
 
-## 2. 现在停在哪（**最关键，先看这段**）
-
-语料正在从 **20 省 / 174 份** 扩到 **33 个省级单位 × 12 年（2015–2026）= 396 份**。
-清单已经扩完了，但**下游一步都还没跑**。
+## 2. 现在的状态：主链路已跑通
 
 ```
-探针        ✅ 完成
-清单        ✅ 396 行（33 地区 × 12 年，完全矩形）
-下载        ⚠️ 373 成功 / 23 失败
-解析        ❌ data/interim/text/ 是空的
-指标        ❌ data/processed/ 里还是 174 份时代的旧结果
-图表        ❌ docs/figs/ 是 12-04 的旧图
-报告        ❌ docs/report.md 与 README 全部数字基于 174 份
+探针        ✅
+清单        ✅ 396 行（33 省级单位 × 12 年）
+下载        ✅ 396/396 ok，SHA256 全部校验
+解析        ✅ 396 个 json
+主分析      ✅ 341 份（31 省 × 11 年，2015–2025，完全平衡）
+指标        ✅ attention / translation / copyrate / robustness 全部重算
+图表        ✅ 四张图已用新数据重画
+文档        ✅ README、report.md、process.md 全部改写
+测试        ✅ 19 passed
 ```
 
-**测试现在有一条红的**，这是预期内的：
-
-```
-tests/test_config.py::test_manifest_matches_declared_scope
-  assert 396 == 174   # manifest drifted from declared scope
-```
-
-原因：`config/regions.yaml` 的 `scope` 还写着 `provinces: 20 / documents: 174`。
+**没有未完成的技术债。** 唯一缺口是 2026 年数据（见第 5 节）。
 
 ---
 
-## 3. 环境与常用命令
+## 3. 关键数字（写文档时以这些为准）
+
+| 指标 | 数值 |
+|---|---|
+| 主分析样本 | 31 省 × 11 年 = 341 份，8,839,970 汉字，193,083 句 |
+| 覆盖率 | 2024: 93.5%（29/31）；2025: 100%（31/31） |
+| 平均提及次数 | 1.97 → 5.1（次/份） |
+| 注意力份额 | 0.0761 → 0.2104（次/千汉字） |
+| 转译：产业 | 70.5% → 58.6%（绝对 43 → 92 句） |
+| 转译：机构 | 4.9% → **21.0%**（绝对 3 → **33 句**，11 倍） |
+| 转译：平台 | 13.1% → 17.8%（绝对 8 → 28） |
+| 任一具体工具 | 73.8% → 65.0%（**但绝对 45 → 102**） |
+| 整句复制率 | 0.15% → 0.18% |
+| 概念句 8 字重合 | **14.8% → 13.2%（不升反降）** |
+| 全文 8 字重合（背景） | 4.45% → 5.22% |
+| 双碳份额 | 0.3419(2022) → 0.1380(2024) → 0.0909(2025) |
+
+⚠️ **两条最容易算错的口径**
+
+1. **比例会骗人。** 2025 年含概念的句子从 61 涨到 157（2.6 倍），任何比例都被摊薄。
+   判断"绑定变强还是变弱"必须同时看绝对句数。
+2. **概念句重合率的分母是「含该概念的文档」**（2024 年 28 份、2025 年 31 份），
+   不是全部 31 份。把 3 份无概念句的文档按 0 计入会虚低成 0.1333。
+
+---
+
+## 4. 环境与命令
 
 ```bash
-# Python 3.13，已建好虚拟环境
-.venv/Scripts/python.exe -m pytest -q          # 测试（离线，很快）
-.venv/Scripts/python.exe -m ruff check src tests scripts   # 静态检查
-.venv/Scripts/python.exe scripts/xxx.py        # 跑脚本
+.venv/Scripts/python.exe -m pytest -q          # 19 个用例，离线，0.1 秒
+.venv/Scripts/python.exe -m ruff check src tests scripts
 ```
 
-Makefile 里有 `make test` / `make lint` / `make install`，但它用的是全局 `PY`，
-**Windows 上要显式覆盖**：
+Makefile 用全局 `PY`，Windows 上要覆盖：
 
 ```bash
 make fetch PY=.venv/Scripts/python.exe      # = python -m gra.fetch --limit 0
 make parse PY=.venv/Scripts/python.exe      # = python -m gra.parse
 make attention PY=.venv/Scripts/python.exe  # = python -m gra.attention
+python scripts/translation.py
+python scripts/copyrate.py
+python scripts/figures.py
 ```
 
 没有 console scripts，全部走 `python -m gra.<module>` 或 `scripts/` 下的脚本。
 
 ---
 
-## 4. 未提交的改动（全部属于扩样工作）
+## 5. 唯一的缺口：2026 年（13 份存疑）
 
-```
- M data/manifest.csv      +570 / -188        ← 扩到 396 行
- M src/gra/fetch.py       +106                ← TRS 分页抓取
- M src/gra/parse.py       +52                 ← 繁→简 + 去页面杂项
-?? scripts/expand_manifest.py   12 KB        ← 扩样主脚本（新）
-?? data/probe/probe_official.py  1.7 KB      ← 临时探针（新，最后一次编辑 12-06 17:56）
-?? data/probe/search_missing.py  2.1 KB      ← 搜索引擎找缺失报告（新）
-?? data/probe/search_edge.py     1.1 KB      ← 同上，另一条路（新）
-?? data/probe/recovery_urls.json 1.5 KB      ← 补抓到的可用 URL（新）
-?? data/probe/ce_fallback.csv                ← ce.cn 归档兜底表（新）
-```
+`manifest.csv` 的 `qa_flag` 列标了 13 份 2026 文档：
 
-### 三个改动的技术要点
+- **9 份 `suspect_source`**：取自部门网站或人民网的转载页，页面本身只发节选
+  （内蒙古·退役军人事务厅、人民网江苏/江西/湖南、湖北·地方金融监管局、
+  甘肃·政务服务网、青海某机构、以及两个市级站点）
+- **4 份 `lossy_extract`**：原文完整但 `html_to_text` 丢了内容
+  （河北 124 KB → 8,499 字、重庆 181 KB → 20,582 字、广西、福建）
 
-**`fetch.py`：多页文章**
-门户用 TRS CMS，长文分页标记是
-`createPageHTML(N, 0, "name", "ext")`。
-现在会自动跟到 `name_1.ext … name_N.ext`，各页之间用
-`<!-- GRA_PAGE_BREAK -->` 拼接。
+**为什么没补**：中国经济网的年度归档（`district.ce.cn/zt/{year}/zfgzbg/`，此前各年都靠它补齐）
+**2026 年是 404**——该年归档还没出。剩下只能逐省找官方原文，13 份都需要人工判断
+（看标题是不是"全文"、比对同省上一年篇幅是否合理）。
 
-**`parse.py`：繁体转换 + 去杂项**
-- 香港/澳门的报告是繁体，`normalize_script()` 用 `zhconv` 转简体
-- 判断阈值：繁体标记字累计 ≥ 20 才转，避免误伤
-- `_strip_chrome()` 去 script/style/nav/header/footer
-- **特殊处理**：ce.cn 把正文整个包在 `<form id="formarticle">` 里，
-  不能无脑删 form，只删没有 `TRS_Editor` / `articleText` / `zoom` 的
+**2026-12-06 的排查结论（下次从这里接着做）**
 
----
+用项目自己的解析器验证了 6 个候选官方链接，结果分成三类，**说明"2026 短"不是单一原因**：
 
-## 5. 待办（按顺序做，每步都有验证方法）
+| 省 | 候选来源 | 解析出汉字 | 同省 2025 | 结论 |
+|---|---|---|---|---|
+| 内蒙古 | `xfj.nmg.gov.cn`（信访局） | 27,985 | 30,777（91%） | ✅ **换这个就修好了**（原转载页只有 13,964） |
+| 江苏 | `tj.jiangsu.gov.cn`（统计局） | 13,955 | 30,103（46%） | ⚠️ 页面正文只有 14,035，**解析没丢，页面本身就短** |
+| 湖北 | `www.hubei.gov.cn`（省门户） | 18,516 | 27,554（67%） | ⚠️ 同上，页面 18,769 |
+| 青海 | `www.qhio.gov.cn`（新闻网） | 15,891 | 34,177（46%） | ⚠️ 偏短，待确认是否摘要版 |
+| 江西 | `www.jiangxi.gov.cn`（省门户） | 16,556 | 31,453（53%） | ⚠️ 偏短 |
+| 湖南 | `www.hunan.gov.cn` | — | 27,000 量级 | ❌ SSL 握手失败（`OP_LEGACY_SERVER_CONNECT` 也不够） |
 
-### 第 0 步：先存档
+**关键判断**：江苏、湖北的官方页正文只有 1.4–1.9 万字，而 `html_to_text` 的提取率是 99%——
+**解析没有问题，是页面本身短**。这提示两种可能：
 
-```bash
-git add -A && git commit -m "wip: expand corpus to 33x12=396 (unverified)"
-```
+1. **2026 年报告确实更短**（2026 是「十五五」开局年，详细部署可能移到了规划纲要里）；
+2. 或者这些页面是「摘要/要点版」，全文另有其页。
 
-现在这堆改动**一点都没提交**，先落盘再动手。也可以开个 `wip/expand` 分支。
+**在区分开这两者之前，不要轻易把 2026 放回主分析。** 区分的办法：找一份 2026 报告的
+**PDF 原文**（公报版，通常是全文），比对字数是否与网页版一致。江西省人民政府公报
+（`jiangxi.gov.cn/.../xWeTIP7u.pdf`）就是这样一个候选。
 
-### 第 1 步：补齐 23 份失败的报告
+**另一类问题是解析丢内容**（`lossy_extract` 那 4 份：河北、重庆、广西、福建）：
+原始 HTML 体积与前一年持平甚至更大，但解析结果腰斩。这是 `html_to_text` 的容器识别问题，
+与 2026 的篇幅无关，修好它不会影响 2026 是否可信的判断。
 
-按地区分布：
+**补齐后要做什么**：
 
-| 地区 | 缺失份数 | 年份 |
-|---|---|---|
-| 重庆 | 5 | 2018–2022 |
-| 天津 | 4 | 2015–2020 |
-| 青海 | 4 | 2016–2019 |
-| 江西 | 2 | 2018–2019 |
-| 海南 | 2 | 2015–2017 |
-| 陕西 | 2 | 2020–2021 |
-| 福建 / 广东 / 甘肃 / 新疆 | 各 1 | 2015–2018 |
+1. 用新 URL 替换 manifest 对应行，`qa_flag` 清空；
+2. 重新 `fetch` → `parse`；
+3. **修 `html_to_text`**：现在的逻辑是"找到一个容器、拼够 300 字就返回"，
+   页面结构一变就只拿到一部分。建议加一条兜底：若抽出的正文不足 `<body>` 全文的 60%
+   且全文 > 3000 字，回退到 body 全文（去掉 script/style/nav/footer）；
+4. 把 `config/regions.yaml` 的 `to:` 改回 2026、`documents:` 改成 372，同步改测试守卫；
+5. 重跑 attention / translation / copyrate / figures，**重写文档里所有 2024–2025 的表述**。
 
-**已探过的线索**（见 `data/probe/probe_official.py`）：
-青海、江西、甘肃的门户要么 SSL 老旧（已加 `LegacySSLAdapter` 兼容），
-要么栏目页是动态渲染取不到文章路径。
-
-**建议的兜底顺序**：
-1. `data/probe/ce_fallback.csv`——中国经济网年度归档（`district.ce.cn/zt/{year}/zfgzbg/`）
-2. `data/probe/recovery_urls.json`——已经找到的可用替代 URL
-3. 搜索引擎定向找（`search_missing.py` 的思路）
-4. 实在拿不到 → 在 `regions.yaml` 的 `excluded` 里写明原因，**不要留占位行**
-
-验证方法：`data/manifest.csv` 里 `status=ok` 的行数达到 396。
-
-### 第 2 步：更新声明的规模
-
-改 `config/regions.yaml`：
-
-```yaml
-scope:
-  provinces: 33            # 20 → 33
-  documents: 396           # 174 → 396
-  balanced_panel: "33 省 × 12 年 = 396 份"   # 原来是 10 省 × 12 年
-```
-
-**注意**：原报告的方法论里有一条「各年省份数不同，所以只用 12 年齐全的 10 省」。
-现在 396 是**完全平衡面板**，这条论述要重写——不是删掉，而是改成
-「扩样后语料已完全平衡，此前的子样本限制不再需要」。
-
-改完 `pytest` 应该变绿。
-
-### 第 3 步：重跑下游全链路
-
-```bash
-make fetch PY=.venv/Scripts/python.exe      # 抓取（--limit 0 表示全量）
-make parse PY=.venv/Scripts/python.exe      # 解析到 data/interim/text/
-make attention PY=.venv/Scripts/python.exe  # 注意力指标
-```
-
-**每跑完一步检查产物**：`data/interim/text/` 应该有 ~396 个 txt。
-
-### 第 4 步：重算指标与图表
-
-```bash
-.venv/Scripts/python.exe scripts/copyrate.py
-.venv/Scripts/python.exe scripts/translation.py
-.venv/Scripts/python.exe scripts/robustness.py
-.venv/Scripts/python.exe scripts/figures.py
-```
-
-### 第 5 步：更新所有对外数字
-
-README 和 `docs/report.md` 里**每一个数字都基于 174 份**，全部要重算：
-
-- 总字符数、汉字数、句子数
-- 覆盖率（88% / 94%）
-- 提及强度（1.62 → 3.82 → 4.39）
-- 绑定比例、「双碳」注意力从 0.326 掉到 0.083
-- 整句复制率 0.2%、8 字片段重合率 13.6% → 25.9%
-
-**扩到 396 后这些数字几乎肯定都会变。** 不要假设结论不变——
-如果结论变了，以新数据为准，并把变化写进 `docs/process.md`。
+⚠️ 第 5 步是关键：2026 一进来，覆盖率、强度、双碳那条曲线都会变，
+**不要只加数据不改结论**。
 
 ---
 
 ## 6. 必须知道的坑
 
-1. **`.venv` 里装了 `zhconv`，但 `pyproject.toml` 没声明它。**
-   `parse.py` 用 `try: import zhconv / except ImportError: return text` 兜底，
-   所以**新环境装依赖后会静默不转繁体**，香港/澳门的文本会带着繁体进分析。
-   → 记得把 `zhconv` 加进 `dependencies`。
-
-2. **`data/raw/` 和 `data/interim/` 不进 git**（见 `.gitignore`）。
-   备份/迁移时必须单独处理这两个目录，否则语料全丢。
-
-3. **仓库体积 817 MB，但 git 只追踪 61 个文件（.git 才 1.2 MB）**。
-   大部分体积在 `data/raw`（158 MB）和 `data/interim`（36 MB）。
-
-4. **门户站点很脆**：老站有 SSL 兼容问题、动态渲染、URL 失效。
-   抓取失败先看 `status` 和 `http_code` 两列，不要盲目重试。
-
-5. **平衡面板那段论述和旧数字绑在一起**，改数字时容易漏掉正文里的那句话。
+1. **`zhconv` 已加进 `pyproject.toml`**（曾经漏declared，导致繁简转换静默失效）。
+2. **`data/raw/` 和 `data/interim/` 不进 git**（`.gitignore`）。备份/迁移必须单独处理，
+   否则语料全丢。
+3. **仓库体积 817 MB，git 只追踪 61 个文件（.git 1.2 MB）**，大头在 `data/raw`(158 MB)
+   和 `data/interim`(36 MB)。
+4. **ce.cn 把正文包在 `<form id="formarticle">` 里**，不能无脑删 form，只删没有
+   `TRS_Editor` / `articleText` / `zoom` 的。
+5. **TRS 分页**：长文切成 `name_1.ext … name_N.ext`，靠 `createPageHTML(N,0,name,ext)` 判断，
+   `fetch.py` 已支持。但 2026 的文档里没有一份含该标记——说明 2026 的缺失不是分页问题。
+6. **份额指标对小篇幅文档敏感**：江苏 2025 只 14,163 字，分母小会放大份额。
+   跨省比较时同时参考绝对提及次数。
 
 ---
 
 ## 7. 接手后的第一条指令（可直接复制给代理）
 
 ```
-先读仓库根目录的 HANDOFF.md，再读 README.md 和 config/regions.yaml。
+先读仓库根目录的 HANDOFF.md，再读 README.md 和 docs/report.md。
 
 然后做三件事，不要动代码：
-1. 用三句话复述：这个项目在研究什么、现在语料是什么规模、卡在哪一步
-2. 跑一次 .venv/Scripts/python.exe -m pytest -q，报告哪些测试红了
-3. 给我一个"补齐 23 份缺失报告"的方案，按可行性排序
+1. 用三句话复述：项目在研究什么、当前样本规模、结论的核心主张
+2. 跑 .venv/Scripts/python.exe -m pytest -q 和 scripts/verify_corpus.py，报告结果
+3. 读 docs/process.md 第七节，说明扩样后哪两处结论发生了反转、为什么
 
-等我确认后再开始改。
+等我确认后再动手。
 ```
 
 ---
@@ -222,15 +174,15 @@ README 和 `docs/report.md` 里**每一个数字都基于 174 份**，全部要�
 
 | 路径 | 作用 |
 |---|---|
-| `config/regions.yaml` | 声明的语料范围（**当前与 manifest 不一致**） |
+| `config/regions.yaml` | 声明的语料范围（31 省 / 341 份 / 2015–2025） |
 | `config/portals_seed.yaml` | 各省门户种子 |
-| `config/concepts.yaml` | 概念词典（新质生产力等） |
-| `data/manifest.csv` | 唯一的语料真源：doc_id → URL → SHA256 → status |
-| `data/raw/` | 原始 HTML（不进 git） |
-| `data/interim/text/` | 解析后的纯文本（**当前为空**） |
-| `data/processed/` | 指标产物（**旧数据**） |
-| `src/gra/` | 核心库：fetch / parse / attention / report |
+| `config/concepts.yaml` | 概念词典 |
+| `data/manifest.csv` | 唯一语料真源：doc_id → URL → SHA256 → status → **qa_flag** |
+| `data/raw/` | 原始 HTML/PDF（不进 git） |
+| `data/interim/text/` | 解析后的 json（396 个，不进 git） |
+| `data/processed/` | panel / translation_sentence / copyrate 等指标表 |
+| `src/gra/` | 核心库：fetch / parse / attention / **corpus（按 level 过滤样本）** |
 | `scripts/` | 各阶段命令行入口 |
-| `docs/report.md` | 分析报告正文 |
-| `docs/process.md` | 过程记录（改动理由写这里） |
+| `docs/report.md` | 分析报告正文（294 行） |
+| `docs/process.md` | 过程记录，第七节是扩样全过程 |
 | `docs/qc.md` | 质检记录 |
