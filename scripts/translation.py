@@ -21,6 +21,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from gra.corpus import province_doc_ids
+
 ROOT = Path(__file__).resolve().parents[1]
 TEXT_DIR = ROOT / "data" / "interim" / "text"
 OUT_DIR = ROOT / "data" / "processed"
@@ -43,7 +45,10 @@ SENT_SPLIT = re.compile(r"[。！？；\n]+")
 
 def load_docs() -> list[dict]:
     docs = []
+    doc_ids = province_doc_ids()
     for path in sorted(TEXT_DIR.glob("*.json")):
+        if path.stem not in doc_ids:
+            continue
         record = json.loads(path.read_text(encoding="utf-8"))
         doc_id = record["doc_id"]
         docs.append({

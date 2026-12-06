@@ -10,6 +10,8 @@ import json
 import re
 from pathlib import Path
 
+from gra.corpus import province_doc_ids
+
 ROOT = Path(__file__).resolve().parents[2]
 TEXT_DIR = ROOT / "data" / "interim" / "text"
 OUT = ROOT / "data" / "processed"
@@ -117,8 +119,11 @@ def copying_rate(local_sents: list[str], index: SimhashIndex, max_distance: int 
 
 def build_panel() -> None:
     concepts = load_concepts()
+    doc_ids = province_doc_ids()
     rows = []
     for path in sorted(TEXT_DIR.glob("*.json")):
+        if path.stem not in doc_ids:
+            continue
         record = json.loads(path.read_text(encoding="utf-8"))
         text = record["text"]
         row = {"doc_id": record["doc_id"], "n_chars": cjk_count(text)}
