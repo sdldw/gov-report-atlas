@@ -118,11 +118,17 @@ def copying_rate(local_sents: list[str], index: SimhashIndex, max_distance: int 
 
 
 def build_panel() -> None:
+    import yaml
+
     concepts = load_concepts()
     doc_ids = province_doc_ids()
+    years = yaml.safe_load((ROOT / "config" / "regions.yaml").read_text(encoding="utf-8"))["years"]
     rows = []
     for path in sorted(TEXT_DIR.glob("*.json")):
         if path.stem not in doc_ids:
+            continue
+        year = int(path.stem[-4:])
+        if not years["from"] <= year <= years["to"]:
             continue
         record = json.loads(path.read_text(encoding="utf-8"))
         text = record["text"]
