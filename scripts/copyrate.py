@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 
 from gra.attention import hamming, shingles, simhash
-from gra.corpus import province_doc_ids
+from gra.corpus import analysis_doc_ids
 from gra.parse import parse_one
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,7 +134,7 @@ def main() -> None:
     central_grams = shingles(central_text, NGRAM)
     print(f"central sentences indexed: {len(index.hashes)}; {NGRAM}-grams: {len(central_grams)}")
 
-    doc_ids = province_doc_ids()
+    doc_ids = analysis_doc_ids()
     paths = [path for path in sorted(TEXT_DIR.glob("*.json")) if path.stem in doc_ids]
     if args.limit_docs:
         paths = paths[: args.limit_docs]

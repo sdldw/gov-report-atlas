@@ -14,7 +14,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from gra.corpus import province_doc_ids
+from gra.corpus import analysis_doc_ids
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT_DIR = ROOT / "data" / "interim" / "text"
@@ -23,12 +23,12 @@ PANEL = ROOT / "data" / "processed" / "panel.csv"
 CONCEPT = "新质生产力"
 VARIANTS = ["新质生产力", "新质生产力发展", "新质生产力布局"]
 SENT_SPLIT = re.compile(r"[。！？；\n]+")
-YEARS = [2024, 2025, 2026]
+YEARS = [2024, 2025]
 
 
 def load() -> list[dict]:
     docs = []
-    doc_ids = province_doc_ids()
+    doc_ids = analysis_doc_ids()
     for path in sorted(TEXT_DIR.glob("*.json")):
         if path.stem not in doc_ids:
             continue
@@ -83,10 +83,10 @@ def main() -> None:
     for drop in sorted(codes):
         subset = [d for d in core if d["code"] != drop]
         series = means(subset, "mentions", "chars")
-        monotone = series[YEARS[0]] < series[YEARS[1]] < series[YEARS[2]]
+        monotone = series[YEARS[0]] < series[YEARS[1]]
         kept += monotone
         flag = "ok" if monotone else "BREAKS"
-        print(f"  drop {drop}: {series[2024]:.3f} -> {series[2025]:.3f} -> {series[2026]:.3f}  {flag}")
+        print(f"  drop {drop}: {series[YEARS[0]]:.3f} -> {series[YEARS[1]]:.3f}  {flag}")
     print(f"  monotone in {kept}/{len(codes)} leave-one-out samples")
 
 
